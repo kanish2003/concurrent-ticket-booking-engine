@@ -163,7 +163,6 @@ Stores the static visual blueprint of a venue's seating layout. It never holds l
 |---|---|---|---|---|
 | `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
 | `venue_id` | `UUID` | `UUID` | `NOT NULL`, `FK → venue(id)` | A venue can have multiple blueprints (e.g., concert vs. sports layout) |
-| `name` | `String` | `VARCHAR(100)` | `NOT NULL` | Display name of the layout (e.g., `"Main Auditorium"`, `"Circular Stadium"`) |
 | `blueprint` | `JsonNode` (or typed DTO) | `JSONB` | `NOT NULL` | Normalized geometry JSON (schema v1 below) |
 | `created_at` | `Instant` | `TIMESTAMPTZ` | `NOT NULL` | |
 
@@ -219,9 +218,8 @@ Represents a single bookable seat (or clickable seat block) for one `Show`. Hold
 |---|---|---|---|---|
 | `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
 | `show_id` | `UUID` | `UUID` | `NOT NULL`, `FK → show(id)` | Owning `Show` |
-| `external_id` | `String` | `VARCHAR(64)` | `NOT NULL` | Matches `externalId` in `SeatArrangement.blueprint` |
-| `label` | `String` | `VARCHAR(32)` | `NOT NULL` | Display label shown in UI (e.g., `"AA-1"`, `"Box 5"`, `"N-1"`) |
-| `section` | `String` | `VARCHAR(64)` | `NOT NULL` | Free-text section name using the venue's own convention (no fixed category enum) |
+| `external_id` | `String` | `VARCHAR(64)` | `NOT NULL` | Unique seat number/code across the entire venue/show; matches `externalId` in `SeatArrangement.blueprint` and is displayed in the UI (e.g., `"AA-1"`, `"Box 5"`, `"N-1"`) |
+| `section` | `String` | `VARCHAR(64)` | `NOT NULL` | Free-text section/stand name using the venue's own convention (no fixed category enum) |
 | `price` | `BigDecimal` | `NUMERIC(10, 2)` | `NOT NULL`, `CHECK (price >= 0)` | Current seat price |
 | `status` | `SeatStatus` | `VARCHAR(20)` | `NOT NULL`, `DEFAULT 'AVAILABLE'` | `AVAILABLE`, `HELD`, or `BOOKED` |
 | `hold_id` | `UUID` | `UUID` | `NULLABLE`, `FK → hold(id)` | Active hold currently holding this seat; `NULL` when `AVAILABLE` |
