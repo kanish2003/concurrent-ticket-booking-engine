@@ -11,8 +11,11 @@ CREATE TABLE event (
     id          UUID         PRIMARY KEY,
     name        VARCHAR(200) NOT NULL,
     description TEXT,
+    status      VARCHAR(20)  NOT NULL DEFAULT 'UPCOMING',
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX idx_event_status ON event (status);
 
 CREATE TABLE country (
     id         UUID         PRIMARY KEY,

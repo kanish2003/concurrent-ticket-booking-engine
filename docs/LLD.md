@@ -67,6 +67,16 @@ Used by the `Seat` entity (pending). It represents the current availability of o
 | `HELD` | Seat is held by an active hold |
 | `BOOKED` | Seat belongs to a confirmed booking |
 
+#### EventStatus
+
+Used by the `Event` entity.
+
+| Constant | Meaning |
+|---|---|
+| `UPCOMING` | Event is scheduled and upcoming |
+| `LIVE` | Event is currently live / ongoing |
+| `DONE` | Event has finished |
+
 #### HoldStatus
 
 Used by the `Hold` entity. It represents the lifecycle of a hold.
@@ -89,6 +99,7 @@ Represents a show, concert, or match that has one or more scheduled `Show` insta
 | `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
 | `name` | `String` | `VARCHAR(200)` | `NOT NULL` | Display name of the event |
 | `description` | `String` | `TEXT` | `NULLABLE` | Event description |
+| `status` | `EventStatus` | `VARCHAR(20)` | `NOT NULL`, `DEFAULT 'UPCOMING'` | `UPCOMING`, `LIVE`, or `DONE` |
 | `created_at` | `Instant` | `TIMESTAMPTZ` | `NOT NULL` | |
 
 **Relationships:**
@@ -356,6 +367,109 @@ A registered user who places holds and owns bookings. Login is out of scope for 
 **Relationships:**
 - Has many `Hold`s.
 - Has many `Booking`s.
+
+---
+
+## 2. APIs
+
+### 2.1 Events
+
+#### `GET /api/v1/events`
+
+Returns a paginated list of events sorted by `created_at DESC`, with optional filters by name, lifecycle status, and location.
+
+**Query Parameters:**
+
+| Param | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `q` | `String` | No | — | Optional case-insensitive substring match on `event.name` |
+| `status` | `EventStatus` | No | — | Optional filter: `UPCOMING`, `LIVE`, or `DONE` |
+| `location` | `String` | No | — | Optional case-insensitive match on `city.name`, `city.state`, or `country.name` of any `Show` scheduled for the event (e.g., `"Bengaluru"`, `"Karnataka"`, `"India"`). Uses `EXISTS`, so multi-show events are never duplicated. |
+| `page` | `int` | No | `0` | Zero-based page index (clamped to `>= 0`) |
+| `size` | `int` | No | `20` | Page size (clamped to `1..100`) |
+
+**Response (`200 OK`):**
+
+```json
+{
+  "content": [
+    {
+      "id": "b6c8e8a4-3f2d-4c8a-9c5f-1234567890ab",
+      "name": "Coldplay World Tour",
+      "description": "Live concert",
+      "status": "UPCOMING",
+      "createdAt": "2026-12-02T10:00:00Z"
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1,
+  "last": true
+}
+```
+
+#### `GET /api/v1/events/{id}`
+
+Returns details of a single event.
+
+- **`200 OK`**: returns `EventDto` JSON.
+- **`404 Not Found`**: RFC 7807 `ProblemDetail` when the event does not exist.
+
+#### `POST /api/v1/events`
+
+Creates a new event.
+
+**Request Body:**
+
+```json
+{
+  "name": "Arijit Singh Live",
+  "description": "Arena concert",
+  "status": "UPCOMING"
+}
+```
+
+- `name` is required (non-blank, max 200 chars).
+- `description` is optional.
+- `status` is optional and defaults to `UPCOMING`.
+
+**Responses:**
+- **`201 Created`**: returns `EventDto` with `Location: /api/v1/events/{id}` header.
+- **`400 Bad Request`**: validation errors in `ProblemDetail`.
+
+#### `DELETE /api/v1/events/{id}`
+
+Deletes an event by ID.
+
+- **`204 No Content`**: event deleted.
+- **`404 Not Found`**: event does not exist.
+- **`409 Conflict`**: event still has scheduled `Show`s referencing it.
+
+### 2.2 Shows
+
+#### `GET /api/v1/events/{id}/shows`
+
+Returns a paginated list of shows for an event sorted by `starts_at ASC`, with optional `city`, `fromDate`, and `toDate` (`YYYY-MM-DD`, UTC inclusive) filters.
+
+- **`200 OK`**: returns `PageResponse<ShowDto>`.
+- **`404 Not Found`**: event does not exist.
+
+#### `GET /api/v1/shows/{id}`
+
+Returns details of a single show (`id`, `eventId`, `venueId`, `seatArrangementId`, `startsAt`, `createdAt`) — used when the user clicks **Select Seats**.
+
+- **`200 OK`**: returns `ShowDto`.
+- **`404 Not Found`**: show does not exist.
+
+#### `DELETE /api/v1/shows/{id}`
+
+Deletes a show by ID.
+
+- **`204 No Content`**: show deleted.
+- **`404 Not Found`**: show does not exist.
+- **`409 Conflict`**: show still has seats, holds, or bookings referencing it.
+
 
 
 
