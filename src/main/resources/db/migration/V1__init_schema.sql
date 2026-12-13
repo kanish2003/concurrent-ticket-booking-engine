@@ -7,24 +7,11 @@ CREATE TABLE users (
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE bank_account (
-    id                  UUID         PRIMARY KEY,
-    account_holder_name VARCHAR(150) NOT NULL,
-    account_number      VARCHAR(34)  NOT NULL,
-    ifsc_code           VARCHAR(11)  NOT NULL,
-    bank_name           VARCHAR(100) NOT NULL,
-    branch_name         VARCHAR(100),
-    upi_id              VARCHAR(100),
-    created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    CONSTRAINT uk_bank_account_number_ifsc UNIQUE (account_number, ifsc_code)
-);
-
 CREATE TABLE event (
-    id                       UUID         PRIMARY KEY,
-    name                     VARCHAR(200) NOT NULL,
-    description              TEXT,
-    receiver_bank_account_id UUID         NOT NULL REFERENCES bank_account (id),
-    created_at               TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+    id          UUID         PRIMARY KEY,
+    name        VARCHAR(200) NOT NULL,
+    description TEXT,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE country (
@@ -76,6 +63,20 @@ CREATE TABLE show (
 
 CREATE INDEX idx_show_event_starts_at ON show (event_id, starts_at);
 
+CREATE TABLE hold (
+    id           UUID           PRIMARY KEY,
+    user_id      UUID           NOT NULL REFERENCES users (id),
+    show_id      UUID           NOT NULL REFERENCES show (id),
+    status       VARCHAR(20)    NOT NULL DEFAULT 'ACTIVE',
+    total_amount NUMERIC(10, 2) NOT NULL CHECK (total_amount >= 0),
+    expires_at   TIMESTAMPTZ    NOT NULL,
+    created_at   TIMESTAMPTZ    NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX uk_hold_active_user_show ON hold (user_id, show_id)
+    WHERE status IN ('ACTIVE', 'PAYMENT_IN_PROGRESS');
+CREATE INDEX idx_hold_expires_active ON hold (expires_at) WHERE status = 'ACTIVE';
+
 CREATE TABLE seat (
     id          UUID           PRIMARY KEY,
     show_id     UUID           NOT NULL REFERENCES show (id),
@@ -83,9 +84,54 @@ CREATE TABLE seat (
     section     VARCHAR(64)    NOT NULL,
     price       NUMERIC(10, 2) NOT NULL CHECK (price >= 0),
     status      VARCHAR(20)    NOT NULL DEFAULT 'AVAILABLE',
-    hold_id     UUID,
+    hold_id     UUID           REFERENCES hold (id),
     CONSTRAINT uk_seat_show_external UNIQUE (show_id, external_id)
 );
 
 CREATE INDEX idx_seat_show_status ON seat (show_id, status);
 CREATE INDEX idx_seat_hold_id ON seat (hold_id);
+
+CREATE TABLE payment (
+    id                UUID           PRIMARY KEY,
+    hold_id           UUID           NOT NULL REFERENCES hold (id),
+    amount            NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
+    payment_method    VARCHAR(20)    NOT NULL,
+    status            VARCHAR(20)    NOT NULL DEFAULT 'IN_PROGRESS',
+    gateway_reference VARCHAR(100)   UNIQUE,
+    created_at        TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMPTZ    NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX uk_payment_active_hold ON payment (hold_id)
+    WHERE status IN ('IN_PROGRESS', 'SUCCEEDED');
+CREATE INDEX idx_payment_reconcile ON payment (status, updated_at)
+    WHERE status = 'IN_PROGRESS';
+
+CREATE TABLE booking (
+    id           UUID           PRIMARY KEY,
+    reference    VARCHAR(16)    NOT NULL UNIQUE,
+    user_id      UUID           NOT NULL REFERENCES users (id),
+    hold_id      UUID           NOT NULL UNIQUE REFERENCES hold (id),
+    show_id      UUID           NOT NULL REFERENCES show (id),
+    payment_id   UUID           NOT NULL UNIQUE REFERENCES payment (id),
+    total_amount NUMERIC(10, 2) NOT NULL CHECK (total_amount >= 0),
+    status       VARCHAR(20)    NOT NULL DEFAULT 'CONFIRMED',
+    version      BIGINT         NOT NULL DEFAULT 0,
+    created_at   TIMESTAMPTZ    NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE ticket (
+    id          UUID           PRIMARY KEY,
+    booking_id  UUID           NOT NULL REFERENCES booking (id),
+    event_id    UUID           NOT NULL REFERENCES event (id),
+    show_id     UUID           NOT NULL REFERENCES show (id),
+    seat_id     UUID           NOT NULL REFERENCES seat (id),
+    price_paid  NUMERIC(10, 2) NOT NULL CHECK (price_paid >= 0),
+    status      VARCHAR(20)    NOT NULL DEFAULT 'ACTIVE',
+    created_at  TIMESTAMPTZ    NOT NULL DEFAULT NOW()
+);
+
+-- Zero double-booking invariant: at most one ACTIVE ticket per seat per show.
+CREATE UNIQUE INDEX uk_ticket_active_show_seat ON ticket (show_id, seat_id)
+    WHERE status = 'ACTIVE';
+CREATE INDEX idx_ticket_booking_id ON ticket (booking_id);

@@ -30,10 +30,6 @@ public class Event {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
-    /** ID of the organizer's BankAccount receiving payouts; copied to Payment.receiver_bank_account_id when seats are booked. */
-    @Column(name = "receiver_bank_account_id", nullable = false)
-    private UUID receiverBankAccountId;
-
     /** UTC timestamp when the event was created. */
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

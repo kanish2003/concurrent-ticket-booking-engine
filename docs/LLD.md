@@ -18,7 +18,7 @@
 
 #### PaymentMethod
 
-Used by the `Payment` entity (pending).
+Used by the `Payment` entity.
 
 | Constant | Label |
 |---|---|
@@ -69,7 +69,7 @@ Used by the `Seat` entity (pending). It represents the current availability of o
 
 #### HoldStatus
 
-Used by the `Hold` entity (pending). It represents the lifecycle of a hold.
+Used by the `Hold` entity. It represents the lifecycle of a hold.
 
 | Constant | Label |
 |---|---|
@@ -80,24 +80,6 @@ Used by the `Hold` entity (pending). It represents the lifecycle of a hold.
 
 ### 1.3 Core Entities
 
-#### BankAccount
-
-Stores settlement bank account details for an event organizer so payouts and payment routing have structured banking information instead of a raw string.
-
-| Column | Java Type | DB Type | Constraints | Notes |
-|---|---|---|---|---|
-| `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
-| `account_holder_name` | `String` | `VARCHAR(150)` | `NOT NULL` | Legal name of the account holder / organizer |
-| `account_number` | `String` | `VARCHAR(34)` | `NOT NULL` | Bank account number (or IBAN) |
-| `ifsc_code` | `String` | `VARCHAR(11)` | `NOT NULL` | 11-character IFSC code (e.g., `"HDFC0001234"`) |
-| `bank_name` | `String` | `VARCHAR(100)` | `NOT NULL` | Bank name (e.g., `"HDFC Bank"`) |
-| `branch_name` | `String` | `VARCHAR(100)` | `NULLABLE` | Optional branch name |
-| `upi_id` | `String` | `VARCHAR(100)` | `NULLABLE` | Optional UPI VPA (e.g., `"organizer@hdfcbank"`) |
-| `created_at` | `Instant` | `TIMESTAMPTZ` | `NOT NULL` | |
-
-**Constraints:**
-- `UNIQUE (account_number, ifsc_code)` — prevents duplicate records for the same bank account.
-
 #### Event
 
 Represents a show, concert, or match that has one or more scheduled `Show` instances.
@@ -107,7 +89,6 @@ Represents a show, concert, or match that has one or more scheduled `Show` insta
 | `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
 | `name` | `String` | `VARCHAR(200)` | `NOT NULL` | Display name of the event |
 | `description` | `String` | `TEXT` | `NULLABLE` | Event description |
-| `receiver_bank_account_id` | `UUID` | `UUID` | `NOT NULL`, `FK → bank_account(id)` | Organizer's `BankAccount`; copied to `Payment.receiver_bank_account_id` when seats for this event are booked |
 | `created_at` | `Instant` | `TIMESTAMPTZ` | `NOT NULL` | |
 
 **Relationships:**
@@ -272,7 +253,7 @@ A temporary reservation of 1 to 6 seats for one user on one show, lasting a fixe
 | Column | Java Type | DB Type | Constraints | Notes |
 |---|---|---|---|---|
 | `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
-| `user_id` | `UUID` | `UUID` | `NOT NULL`, `FK → user(id)` | Holder of the hold. Final type depends on the `User` entity, which is still pending. |
+| `user_id` | `UUID` | `UUID` | `NOT NULL`, `FK → users(id)` | Holder of the hold. |
 | `show_id` | `UUID` | `UUID` | `NOT NULL`, `FK → show(id)` | *Not in the original field list. Added so the one-active-hold-per-user-per-show rule can be enforced. Pending approval.* |
 | `status` | `HoldStatus` | `VARCHAR(20)` | `NOT NULL`, `DEFAULT 'ACTIVE'` | `ACTIVE`, `PAYMENT_IN_PROGRESS`, `EXPIRED`, or `CONFIRMED` |
 | `total_amount` | `BigDecimal` | `NUMERIC(10, 2)` | `NOT NULL`, `CHECK (total_amount >= 0)` | *Not in the original field list. Sum of seat prices at hold creation. Replaces a per-seat price snapshot. Pending approval.* |
@@ -302,8 +283,6 @@ Tracks a payment attempt for a `Hold` through the payment gateway. Created *befo
 | `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
 | `hold_id` | `UUID` | `UUID` | `NOT NULL`, `FK → hold(id)` | The hold being paid for |
 | `amount` | `BigDecimal` | `NUMERIC(10, 2)` | `NOT NULL`, `CHECK (amount >= 0)` | Copied from `Hold.total_amount` |
-| `receiver_bank_account_id` | `UUID` | `UUID` | `NOT NULL`, `FK → bank_account(id)` | Copied from `Event.receiver_bank_account_id` |
-| `sender_bank` | `String` | `VARCHAR(100)` | `NULLABLE` | Payer's bank or payment source |
 | `payment_method` | `PaymentMethod` | `VARCHAR(20)` | `NOT NULL` | `UPI`, `NET_BANKING`, `CREDIT_CARD`, `DEBIT_CARD`, or `WALLET` |
 | `status` | `PaymentStatus` | `VARCHAR(20)` | `NOT NULL`, `DEFAULT 'IN_PROGRESS'` | `IN_PROGRESS`, `SUCCEEDED`, `FAILED`, or `REFUNDED` |
 | `gateway_reference` | `String` | `VARCHAR(100)` | `NULLABLE`, `UNIQUE` | External gateway ID; used for timeout reconciliation and refunds |
@@ -326,7 +305,7 @@ Represents a confirmed reservation created when a `Payment` succeeds. Uses optim
 |---|---|---|---|---|
 | `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
 | `reference` | `String` | `VARCHAR(16)` | `NOT NULL`, `UNIQUE` | Short human-readable booking reference (8 alphanumeric chars) |
-| `user_id` | `UUID` | `UUID` | `NOT NULL`, `FK → user(id)` | Owner of the booking |
+| `user_id` | `UUID` | `UUID` | `NOT NULL`, `FK → users(id)` | Owner of the booking |
 | `hold_id` | `UUID` | `UUID` | `NOT NULL`, `UNIQUE`, `FK → hold(id)` | Originating hold |
 | `show_id` | `UUID` | `UUID` | `NOT NULL`, `FK → show(id)` | Show being attended |
 | `payment_id` | `UUID` | `UUID` | `NOT NULL`, `UNIQUE`, `FK → payment(id)` | Associated succeeded payment |
