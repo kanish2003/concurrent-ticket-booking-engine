@@ -78,27 +78,25 @@ Used by the `Hold` entity (pending). It represents the lifecycle of a hold.
 | `EXPIRED` | Expired |
 | `CONFIRMED` | Confirmed (payment success) |
 
-#### County
-
-Used inside `City`. The list of values is pending from product.
-
-| Constant | Label |
-|---|---|
-| *(TBD)* | *(TBD)* |
-
-#### City
-
-Each constant carries its `County`. The list of cities is pending from product.
-
-| Field | Type | Notes |
-|---|---|---|
-| `county` | `County` | Each city constant is associated with one county |
-
-| Constant | County |
-|---|---|
-| *(TBD)* | *(TBD)* |
-
 ### 1.3 Core Entities
+
+#### BankAccount
+
+Stores settlement bank account details for an event organizer so payouts and payment routing have structured banking information instead of a raw string.
+
+| Column | Java Type | DB Type | Constraints | Notes |
+|---|---|---|---|---|
+| `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
+| `account_holder_name` | `String` | `VARCHAR(150)` | `NOT NULL` | Legal name of the account holder / organizer |
+| `account_number` | `String` | `VARCHAR(34)` | `NOT NULL` | Bank account number (or IBAN) |
+| `ifsc_code` | `String` | `VARCHAR(11)` | `NOT NULL` | 11-character IFSC code (e.g., `"HDFC0001234"`) |
+| `bank_name` | `String` | `VARCHAR(100)` | `NOT NULL` | Bank name (e.g., `"HDFC Bank"`) |
+| `branch_name` | `String` | `VARCHAR(100)` | `NULLABLE` | Optional branch name |
+| `upi_id` | `String` | `VARCHAR(100)` | `NULLABLE` | Optional UPI VPA (e.g., `"organizer@hdfcbank"`) |
+| `created_at` | `Instant` | `TIMESTAMPTZ` | `NOT NULL` | |
+
+**Constraints:**
+- `UNIQUE (account_number, ifsc_code)` — prevents duplicate records for the same bank account.
 
 #### Event
 
@@ -109,15 +107,50 @@ Represents a show, concert, or match that has one or more scheduled `Show` insta
 | `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
 | `name` | `String` | `VARCHAR(200)` | `NOT NULL` | Display name of the event |
 | `description` | `String` | `TEXT` | `NULLABLE` | Event description |
-| `receiver_bank` | `String` | `VARCHAR(100)` | `NOT NULL` | Organizer's bank account; copied as `receiver_bank` on `Payment` when seats for this event are booked |
+| `receiver_bank_account_id` | `UUID` | `UUID` | `NOT NULL`, `FK → bank_account(id)` | Organizer's `BankAccount`; copied to `Payment.receiver_bank_account_id` when seats for this event are booked |
 | `created_at` | `Instant` | `TIMESTAMPTZ` | `NOT NULL` | |
 
 **Relationships:**
 - One `Event` has many `Show`s (`List<Show>`).
 
+#### Country
+
+A country where shows can be hosted (supports international shows). Managed as reference data in the database, so admins can add new countries without a code change or redeploy. Seeded in `V2__seed_reference_data.sql`.
+
+| Column | Java Type | DB Type | Constraints | Notes |
+|---|---|---|---|---|
+| `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
+| `name` | `String` | `VARCHAR(100)` | `NOT NULL`, `UNIQUE` | e.g., `"India"`, `"Hong Kong"`, `"United Kingdom"` |
+| `iso_code` | `String` | `VARCHAR(2)` | `NOT NULL`, `UNIQUE` | ISO 3166-1 alpha-2 code (e.g., `"IN"`, `"HK"`, `"GB"`) |
+| `created_at` | `Instant` | `TIMESTAMPTZ` | `NOT NULL` | |
+
+**Relationships:**
+- Has many `City`s.
+
+#### City
+
+A city (with its optional state/province) that venues can be located in. Managed as reference data in the database, so admins can add new cities without a code change or redeploy. Seeded in `V2__seed_reference_data.sql`.
+
+| Column | Java Type | DB Type | Constraints | Notes |
+|---|---|---|---|---|
+| `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
+| `country_id` | `UUID` | `UUID` | `NOT NULL`, `FK → country(id)` | |
+| `name` | `String` | `VARCHAR(100)` | `NOT NULL` | e.g., `"Bengaluru"`, `"Jaipur"`, `"Hong Kong"` |
+| `state` | `String` | `VARCHAR(100)` | `NULLABLE` | State/province/region (e.g., `"Karnataka"`, `"Rajasthan"`; `NULL` for city-states like Hong Kong) |
+| `created_at` | `Instant` | `TIMESTAMPTZ` | `NOT NULL` | |
+
+**Constraints & Indexes:**
+- `UNIQUE NULLS NOT DISTINCT (country_id, state, name)` — prevents duplicate cities within the same country and state.
+
+**Relationships:**
+- Belongs to one `Country`.
+- Has many `Venue`s.
+
+**Unknown city handling:** an organizer can only pick an existing `City`. If their city is missing, an admin adds it to the `city` table first (no deploy needed), then the venue can be saved.
+
 #### Venue
 
-Physical location where shows take place. Each venue can have one or more `SeatArrangement`s.
+Physical location where shows take place. Each venue is located in one `City` and can have one or more `SeatArrangement`s.
 
 | Column | Java Type | DB Type | Constraints | Notes |
 |---|---|---|---|---|
@@ -126,7 +159,7 @@ Physical location where shows take place. Each venue can have one or more `SeatA
 | `address_line1` | `String` | `VARCHAR(200)` | `NOT NULL` | |
 | `address_line2` | `String` | `VARCHAR(200)` | `NULLABLE` | |
 | `address_line3` | `String` | `VARCHAR(200)` | `NULLABLE` | Kept from the original field list. Earlier proposed for removal; pending decision. |
-| `city` | `City` | `VARCHAR(50)` | `NOT NULL` | Stores the `City` enum constant name. `County` is derived from the `City` enum, so it isn't stored separately. |
+| `city_id` | `UUID` | `UUID` | `NOT NULL`, `FK → city(id)` | The venue's `City`. Its `state` and `Country` are reached through `city`, so they aren't stored on the venue. |
 | `postal_code` | `String` | `VARCHAR(10)` | `NOT NULL` | |
 | `created_at` | `Instant` | `TIMESTAMPTZ` | `NOT NULL` | |
 
@@ -269,7 +302,7 @@ Tracks a payment attempt for a `Hold` through the payment gateway. Created *befo
 | `id` | `UUID` | `UUID` | `PRIMARY KEY` | |
 | `hold_id` | `UUID` | `UUID` | `NOT NULL`, `FK → hold(id)` | The hold being paid for |
 | `amount` | `BigDecimal` | `NUMERIC(10, 2)` | `NOT NULL`, `CHECK (amount >= 0)` | Copied from `Hold.total_amount` |
-| `receiver_bank` | `String` | `VARCHAR(100)` | `NOT NULL` | Copied from `Event.receiver_bank` |
+| `receiver_bank_account_id` | `UUID` | `UUID` | `NOT NULL`, `FK → bank_account(id)` | Copied from `Event.receiver_bank_account_id` |
 | `sender_bank` | `String` | `VARCHAR(100)` | `NULLABLE` | Payer's bank or payment source |
 | `payment_method` | `PaymentMethod` | `VARCHAR(20)` | `NOT NULL` | `UPI`, `NET_BANKING`, `CREDIT_CARD`, `DEBIT_CARD`, or `WALLET` |
 | `status` | `PaymentStatus` | `VARCHAR(20)` | `NOT NULL`, `DEFAULT 'IN_PROGRESS'` | `IN_PROGRESS`, `SUCCEEDED`, `FAILED`, or `REFUNDED` |
