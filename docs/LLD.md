@@ -470,6 +470,15 @@ Deletes a show by ID.
 - **`404 Not Found`**: show does not exist.
 - **`409 Conflict`**: show still has seats, holds, or bookings referencing it.
 
+### 2.3 Seat Arrangements
+
+#### `GET /api/v1/shows/{showId}/seat-arrangement`
+
+Returns the venue layout `blueprint` JSON together with the live list of `Seat` rows (including `externalId`, `section`, `price`, and `status`) for the selected show.
+
+- **`200 OK`**: returns `ShowSeatArrangementDto` (`showId`, `venueId`, `seatArrangementId`, `blueprint`, `seats`).
+- **`404 Not Found`**: show does not exist.
+
 
 
 
