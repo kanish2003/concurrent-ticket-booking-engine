@@ -33,11 +33,7 @@ class ShowControllerIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbcTemplate.execute("DELETE FROM seat");
-        jdbcTemplate.execute("DELETE FROM show");
-        jdbcTemplate.execute("DELETE FROM seat_arrangement");
-        jdbcTemplate.execute("DELETE FROM venue");
-        eventRepository.deleteAll();
+        jdbcTemplate.execute("TRUNCATE TABLE ticket, booking, payment, seat, hold, show, seat_arrangement, venue, event, users CASCADE");
     }
 
     @Test

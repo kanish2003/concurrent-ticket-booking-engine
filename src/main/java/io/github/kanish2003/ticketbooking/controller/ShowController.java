@@ -5,6 +5,8 @@ import io.github.kanish2003.ticketbooking.dto.ShowDto;
 import io.github.kanish2003.ticketbooking.service.ShowService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import java.net.URI;
 import java.time.LocalDate;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -13,9 +15,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -24,6 +29,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class ShowController {
 
     private final ShowService showService;
+
+    @PostMapping("/shows")
+    @Operation(
+            summary = "Create a show (admin)",
+            description = "Schedules a show for an event at a venue using one of that venue's seat arrangements, optionally provisioning its initial seat inventory."
+    )
+    public ResponseEntity<ShowDto> createShow(@Valid @RequestBody ShowDto request) {
+        ShowDto created = showService.createShow(request);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}")
+                .buildAndExpand(created.getId())
+                .toUri();
+        return ResponseEntity.created(location).body(created);
+    }
 
     @GetMapping("/events/{id}/shows")
     @Operation(

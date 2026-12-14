@@ -479,6 +479,66 @@ Returns the venue layout `blueprint` JSON together with the live list of `Seat` 
 - **`200 OK`**: returns `ShowSeatArrangementDto` (`showId`, `venueId`, `seatArrangementId`, `blueprint`, `seats`).
 - **`404 Not Found`**: show does not exist.
 
+### 2.4 Holds
+
+#### `POST /api/v1/holds`
+
+Atomically locks 1 to 6 available seats for 5 minutes using deterministic `SELECT ... FOR UPDATE` row locking (sorted by `seat.id` to prevent deadlocks).
+
+**Request Body (`HoldDto`):**
+
+```json
+{
+  "userId": "a1b2c3d4-...",
+  "showId": "e5f6a7b8-...",
+  "seatIds": ["11111111-...", "22222222-..."]
+}
+```
+
+**Responses:**
+- **`201 Created`**: returns `HoldDto` (`id`, `status: ACTIVE`, `totalAmount`, `expiresAt`, `seats`) with `Location: /api/v1/holds/{id}`.
+- **`400 Bad Request`**: fewer than 1 or more than 6 seats, or missing required fields.
+- **`404 Not Found`**: user, show, or any requested seat does not exist.
+- **`409 Conflict`**: any seat is already `HELD`/`BOOKED`, or user already has an active hold for this show.
+
+#### `GET /api/v1/holds/{id}`
+
+Returns hold details and its currently held seats.
+
+- **`200 OK`**: returns `HoldDto`.
+- **`404 Not Found`**: hold does not exist.
+
+#### `DELETE /api/v1/holds/{id}`
+
+Releases an `ACTIVE` hold early and returns its seats to `AVAILABLE`.
+
+- **`204 No Content`**: hold released.
+- **`404 Not Found`**: hold does not exist.
+- **`409 Conflict`**: hold is not `ACTIVE` (e.g., already `CONFIRMED`, `PAYMENT_IN_PROGRESS`, or `EXPIRED`).
+
+### 2.5 Payments & Booking Confirmation
+
+- **`POST /api/v1/payments`**: initiates payment for an `ACTIVE`, non-expired hold (`hold → PAYMENT_IN_PROGRESS`, creates `Payment` in `IN_PROGRESS`).
+- **`POST /api/v1/payments/{id}/callback`**: idempotent gateway callback (`SUCCEEDED` or `FAILED`). On `SUCCEEDED`, atomically confirms the hold, marks seats `BOOKED`, creates `Booking` (with 8-char reference) and `Ticket` rows; auto-refunds if hold expired before confirmation.
+- **`GET /api/v1/payments/{id}`**: returns payment status and `bookingId` if confirmed.
+
+### 2.6 Bookings & Tickets
+
+- **`GET /api/v1/bookings/{id}`**: returns booking details and its `Ticket`s.
+- **`GET /api/v1/users/{userId}/bookings`**: paginated list of a user's bookings (`createdAt DESC`).
+- **`GET /api/v1/bookings/{id}/tickets`**: returns all tickets for a booking.
+- **`POST /api/v1/bookings/{id}/cancel`**: cancels a `CONFIRMED` booking before show start, marks tickets `CANCELLED`, releases seats to `AVAILABLE`, and marks payment `REFUNDED`.
+
+### 2.7 Users, Locations, Venues & Admin Setup
+
+- **`POST /api/v1/users`**, **`GET /api/v1/users/{id}`**: user registration (salted PBKDF2 password hash; never returned) and lookup.
+- **`GET /api/v1/countries`**, **`POST /api/v1/countries`**: list and add countries.
+- **`GET /api/v1/cities`**, **`POST /api/v1/cities`**: list (optionally by `countryId`) and add cities.
+- **`GET /api/v1/venues`**, **`GET /api/v1/venues/{id}`**, **`POST /api/v1/venues`**: list (optionally by `cityId`), fetch, and create venues.
+- **`POST /api/v1/venues/{venueId}/seat-arrangements`**: create a venue layout blueprint.
+- **`POST /api/v1/shows`**: schedule a show and optionally provision its initial `Seat` inventory.
+- **`PATCH /api/v1/events/{id}`**: partially update an event (`name`, `description`, `status`).
+
 
 
 

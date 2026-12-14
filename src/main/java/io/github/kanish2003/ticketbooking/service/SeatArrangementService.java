@@ -1,5 +1,6 @@
 package io.github.kanish2003.ticketbooking.service;
 
+import io.github.kanish2003.ticketbooking.dto.SeatArrangementDto;
 import io.github.kanish2003.ticketbooking.dto.SeatDto;
 import io.github.kanish2003.ticketbooking.dto.ShowSeatArrangementDto;
 import io.github.kanish2003.ticketbooking.entity.Seat;
@@ -10,6 +11,8 @@ import io.github.kanish2003.ticketbooking.mapper.SeatMapper;
 import io.github.kanish2003.ticketbooking.repository.SeatArrangementRepository;
 import io.github.kanish2003.ticketbooking.repository.SeatRepository;
 import io.github.kanish2003.ticketbooking.repository.ShowRepository;
+import io.github.kanish2003.ticketbooking.repository.VenueRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -21,9 +24,29 @@ import org.springframework.transaction.annotation.Transactional;
 public class SeatArrangementService {
 
     private final ShowRepository showRepository;
+    private final VenueRepository venueRepository;
     private final SeatArrangementRepository seatArrangementRepository;
     private final SeatRepository seatRepository;
     private final SeatMapper seatMapper;
+
+    @Transactional
+    public SeatArrangementDto createSeatArrangement(UUID venueId, SeatArrangementDto request) {
+        if (!venueRepository.existsById(venueId)) {
+            throw new ResourceNotFoundException("Venue not found: " + venueId);
+        }
+        SeatArrangement saved = seatArrangementRepository.saveAndFlush(new SeatArrangement(
+                UUID.randomUUID(),
+                venueId,
+                request.getBlueprint(),
+                Instant.now()
+        ));
+        return new SeatArrangementDto(
+                saved.getId(),
+                saved.getVenueId(),
+                saved.getBlueprint(),
+                saved.getCreatedAt()
+        );
+    }
 
     @Transactional(readOnly = true)
     public ShowSeatArrangementDto getSeatArrangementForShow(UUID showId) {
