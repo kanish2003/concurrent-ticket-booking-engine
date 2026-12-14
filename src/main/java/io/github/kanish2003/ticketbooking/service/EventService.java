@@ -58,6 +58,22 @@ public class EventService {
     }
 
     @Transactional
+    public EventDto updateEvent(UUID id, EventDto request) {
+        Event event = eventRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found: " + id));
+        if (request.getName() != null && !request.getName().isBlank()) {
+            event.setName(request.getName().trim());
+        }
+        if (request.getDescription() != null) {
+            event.setDescription(request.getDescription());
+        }
+        if (request.getStatus() != null) {
+            event.setStatus(request.getStatus());
+        }
+        return eventMapper.toDto(eventRepository.save(event));
+    }
+
+    @Transactional
     public void deleteEvent(UUID id) {
         if (!eventRepository.existsById(id)) {
             throw new ResourceNotFoundException("Event not found: " + id);

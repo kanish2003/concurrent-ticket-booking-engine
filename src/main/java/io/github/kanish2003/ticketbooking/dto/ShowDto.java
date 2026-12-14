@@ -3,6 +3,7 @@ package io.github.kanish2003.ticketbooking.dto;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -30,4 +31,8 @@ public class ShowDto {
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Instant createdAt;
+
+    /** Optional initial seat inventory to provision when creating a show. */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private List<SeatDto> seats;
 }

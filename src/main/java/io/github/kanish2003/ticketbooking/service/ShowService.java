@@ -1,15 +1,21 @@
 package io.github.kanish2003.ticketbooking.service;
 
 import io.github.kanish2003.ticketbooking.dto.PageResponse;
+import io.github.kanish2003.ticketbooking.dto.SeatDto;
 import io.github.kanish2003.ticketbooking.dto.ShowDto;
+import io.github.kanish2003.ticketbooking.entity.Seat;
 import io.github.kanish2003.ticketbooking.entity.Show;
+import io.github.kanish2003.ticketbooking.enums.SeatStatus;
 import io.github.kanish2003.ticketbooking.exception.ResourceNotFoundException;
 import io.github.kanish2003.ticketbooking.mapper.ShowMapper;
 import io.github.kanish2003.ticketbooking.repository.EventRepository;
+import io.github.kanish2003.ticketbooking.repository.SeatRepository;
 import io.github.kanish2003.ticketbooking.repository.ShowRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -27,7 +33,32 @@ public class ShowService {
 
     private final ShowRepository showRepository;
     private final EventRepository eventRepository;
+    private final SeatRepository seatRepository;
     private final ShowMapper showMapper;
+
+    @Transactional
+    public ShowDto createShow(ShowDto request) {
+        if (!eventRepository.existsById(request.getEventId())) {
+            throw new ResourceNotFoundException("Event not found: " + request.getEventId());
+        }
+        Show show = showRepository.saveAndFlush(showMapper.toEntity(request));
+        if (request.getSeats() != null && !request.getSeats().isEmpty()) {
+            List<Seat> seats = new ArrayList<>();
+            for (SeatDto s : request.getSeats()) {
+                seats.add(new Seat(
+                        UUID.randomUUID(),
+                        show.getId(),
+                        s.getExternalId(),
+                        s.getSection(),
+                        s.getPrice(),
+                        SeatStatus.AVAILABLE,
+                        null
+                ));
+            }
+            seatRepository.saveAllAndFlush(seats);
+        }
+        return showMapper.toDto(show);
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<ShowDto> getShowsByEventId(
